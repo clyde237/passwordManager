@@ -340,6 +340,11 @@ class SecurePass {
                             Verrouiller la session
                         </button>
                         
+                        <button onclick="securePass.changeMasterPassword()" 
+                                class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2 rounded-lg text-sm font-medium transition-colors">
+                            Changer le mot de passe maître
+                        </button>
+                        
                         <button onclick="securePass.exportEncryptedData()" 
                                 class="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-lg text-sm font-medium transition-colors">
                             Exporter les données chiffrées
@@ -360,6 +365,248 @@ class SecurePass {
         `;
         
         document.body.appendChild(modal);
+    }
+
+    async exportEncryptedData() {
+        try {
+            const encryptedData = localStorage.getItem('securepass_passwords');
+            if (!encryptedData) {
+                this.showToast('Aucune donnée à exporter', 'warning');
+                return;
+            }
+            
+            const exportData = {
+                exportDate: new Date().toISOString(),
+                version: '2.0',
+                encrypted: true,
+                data: JSON.parse(encryptedData)
+            };
+            
+            const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `securepass-encrypted-export-${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            
+            this.showToast('Exportation sécurisée réussie');
+        } catch (error) {
+            this.showToast('Erreur lors de l\'exportation', 'error');
+        }
+    }
+
+    async changeMasterPassword() {
+        // Close the settings modal first
+        const modal = document.querySelector('.fixed.inset-0');
+        if (modal) {
+            modal.remove();
+        }
+        
+        // Create change master password modal
+        const changePasswordModal = document.createElement('div');
+        changePasswordModal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50';
+        changePasswordModal.innerHTML = `
+            <div class="bg-white rounded-xl p-6 w-full max-w-md mx-4">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-semibold text-gray-800">Changer le mot de passe maître</h3>
+                    <button onclick="this.closest('.fixed').remove()" class="text-gray-400 hover:text-gray-600">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                        </svg>
+                    </button>
+                </div>
+                
+                <div class="space-y-4">
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Ancien mot de passe</label>
+                            <input type="password" id="old-master-password" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                   placeholder="Entrez votre ancien mot de passe maître">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Nouveau mot de passe</label>
+                            <input type="password" id="new-master-password" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                   placeholder="Entrez votre nouveau mot de passe maître">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Confirmer le nouveau mot de passe</label>
+                            <input type="password" id="confirm-new-password" 
+                                   class="w-full px-4 py-3 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                   placeholder="Confirmez votre nouveau mot de passe">
+                        </div>
+                        
+                        <!-- Password Requirements -->
+                        <div id="password-requirements" class="bg-gray-50 rounded-lg p-4">
+                            <h4 class="text-sm font-medium text-gray-700 mb-3">Exigences du mot de passe :</h4>
+                            <div class="space-y-2">
+                                <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="length">
+                                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                        <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                        </svg>
+                                    </div>
+                                    <span>Au moins 12 caractères</span>
+                                </div>
+                                <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="uppercase">
+                                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                        <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                        </svg>
+                                    </div>
+                                    <span>Une lettre majuscule</span>
+                                </div>
+                                <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="lowercase">
+                                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                        <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                        </svg>
+                                    </div>
+                                    <span>Une lettre minuscule</span>
+                                </div>
+                                <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="number">
+                                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                        <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                        </svg>
+                                    </div>
+                                    <span>Un chiffre</span>
+                                </div>
+                                <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="special">
+                                    <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                        <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                            <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                        </svg>
+                                    </div>
+                                    <span>Un caractère spécial (!@#$%^&*)</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex space-x-3 pt-4">
+                        <button onclick="securePass.updateMasterPassword()" 
+                                class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition-all duration-200">
+                            Changer le mot de passe
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        document.body.appendChild(changePasswordModal);
+        
+        // Add event listeners for password validation
+        const newPasswordInput = document.getElementById('new-master-password');
+        newPasswordInput.addEventListener('input', (e) => {
+            this.updatePasswordRequirements(e.target.value);
+        });
+    }
+
+    updatePasswordRequirements(password) {
+        const requirements = {
+            length: password.length >= 12,
+            uppercase: /[A-Z]/.test(password),
+            lowercase: /[a-z]/.test(password),
+            number: /[0-9]/.test(password),
+            special: /[!@#$%^&*]/.test(password)
+        };
+
+        Object.keys(requirements).forEach(req => {
+            const element = document.querySelector(`[data-requirement="${req}"]`);
+            if (element) {
+                const checkbox = element.querySelector('svg');
+                const circle = element.querySelector('.w-4');
+                
+                if (requirements[req]) {
+                    element.classList.add('met');
+                    circle.classList.add('bg-green-500', 'border-green-500');
+                    circle.classList.remove('border-gray-300');
+                    checkbox.classList.remove('hidden');
+                } else {
+                    element.classList.remove('met');
+                    circle.classList.remove('bg-green-500', 'border-green-500');
+                    circle.classList.add('border-gray-300');
+                    checkbox.classList.add('hidden');
+                }
+            }
+        });
+
+        // Enable/disable submit button based on requirements
+        const submitBtn = document.querySelector('[onclick="securePass.updateMasterPassword()"]');
+        const allMet = Object.values(requirements).every(v => v);
+        if (submitBtn) {
+            submitBtn.disabled = !allMet;
+            if (allMet) {
+                submitBtn.classList.remove('opacity-50', 'cursor-not-allowed');
+            } else {
+                submitBtn.classList.add('opacity-50', 'cursor-not-allowed');
+            }
+        }
+    }
+    
+    async updateMasterPassword() {
+        const oldPassword = document.getElementById('old-master-password').value;
+        const newPassword = document.getElementById('new-master-password').value;
+        const confirmNewPassword = document.getElementById('confirm-new-password').value;
+        
+        // Validate inputs
+        if (!oldPassword || !newPassword || !confirmNewPassword) {
+            this.showToast('Veuillez remplir tous les champs', 'error');
+            return;
+        }
+        
+        if (newPassword !== confirmNewPassword) {
+            this.showToast('Les nouveaux mots de passe ne correspondent pas', 'error');
+            return;
+        }
+        
+        if (!this.isPasswordStrong(newPassword)) {
+            this.showToast('Le nouveau mot de passe ne répond pas aux exigences de sécurité', 'error');
+            return;
+        }
+        
+        try {
+            // Verify old password
+            const storedHash = localStorage.getItem('securepass_master_hash');
+            const isValid = await this.auth.verifyPassword(oldPassword, storedHash);
+            
+            if (!isValid) {
+                this.showToast('Ancien mot de passe incorrect', 'error');
+                return;
+            }
+            
+            // Hash the new password
+            const newHash = await this.auth.hashPassword(newPassword);
+            
+            // Update the stored hash
+            localStorage.setItem('securepass_master_hash', newHash);
+            
+            // Show success message
+            this.showToast('Mot de passe maître changé avec succès!', 'success');
+            
+            // Close the modal
+            const modal = document.querySelector('.fixed.inset-0');
+            if (modal) {
+                modal.remove();
+            }
+            
+        } catch (error) {
+            console.error('Error changing master password:', error);
+            this.showToast('Erreur lors du changement du mot de passe', 'error');
+        }
+    }
+    
+    isPasswordStrong(password) {
+        return password.length >= 12 &&
+               /[A-Z]/.test(password) &&
+               /[a-z]/.test(password) &&
+               /[0-9]/.test(password) &&
+               /[!@#$%^&*]/.test(password);
     }
 
     async exportEncryptedData() {
