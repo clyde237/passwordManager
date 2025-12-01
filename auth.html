@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SecurePass - Authentification</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.1/anime.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.7.0/p5.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/bcryptjs/2.4.3/bcrypt.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #1e293b;
+            --secondary: #3b82f6;
+            --accent: #10b981;
+            --warning: #f59e0b;
+            --error: #ef4444;
+            --background: #fefefe;
+        }
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            min-height: 100vh;
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+        }
+        
+        .auth-step {
+            display: none;
+        }
+        
+        .auth-step.active {
+            display: block;
+            animation: fadeInUp 0.5s ease-out;
+        }
+        
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .security-indicator {
+            transition: all 0.3s ease;
+        }
+        
+        .security-indicator.valid {
+            color: var(--accent);
+            transform: scale(1.05);
+        }
+        
+        .password-requirement {
+            transition: all 0.3s ease;
+        }
+        
+        .password-requirement.met {
+            color: var(--accent);
+            background-color: rgba(16, 185, 129, 0.1);
+        }
+        
+        .totp-input {
+            width: 3rem;
+            height: 3rem;
+            text-align: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            border: 2px solid #e5e7eb;
+            border-radius: 0.5rem;
+            transition: all 0.2s ease;
+        }
+        
+        .totp-input:focus {
+            border-color: var(--secondary);
+            box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1);
+        }
+        
+        .totp-input.filled {
+            border-color: var(--accent);
+            background-color: rgba(16, 185, 129, 0.05);
+        }
+        
+        #particles-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+            opacity: 0.4;
+        }
+        
+        .qr-container {
+            background: white;
+            padding: 1rem;
+            border-radius: 0.75rem;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            display: inline-block;
+        }
+        
+        .backup-code {
+            font-family: 'JetBrains Mono', monospace;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            font-size: 0.875rem;
+            letter-spacing: 0.05em;
+        }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="particles-canvas"></div>
+    
+    <!-- Main Authentication Container -->
+    <div class="min-h-screen flex items-center justify-center p-4">
+        <div class="w-full max-w-md">
+            <!-- Logo/Header -->
+            <div class="text-center mb-8">
+                <div class="flex items-center justify-center space-x-3 mb-4">
+                    <div class="w-12 h-12 bg-gradient-to-br from-blue-600 to-purple-600 rounded-xl flex items-center justify-center">
+                        <svg class="w-7 h-7 text-white" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd" d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z" clip-rule="evenodd"/>
+                        </svg>
+                    </div>
+                    <h1 class="text-3xl font-bold text-gray-800">SecurePass</h1>
+                </div>
+                <p class="text-gray-600">Gestionnaire de mots de passe sécurisé</p>
+            </div>
+
+            <!-- Authentication Steps Container -->
+            <div class="glass-card rounded-2xl p-8">
+                
+                <!-- Step 1: Master Password Setup/Login -->
+                <div id="step-master-password" class="auth-step active">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
+                            </svg>
+                        </div>
+                        <h2 class="text-2xl font-semibold text-gray-800 mb-2" id="master-password-title">
+                            Mot de passe maître
+                        </h2>
+                        <p class="text-gray-600" id="master-password-subtitle">
+                            Créez votre mot de passe maître pour sécuriser vos données
+                        </p>
+                    </div>
+
+                    <form id="master-password-form" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Mot de passe maître</label>
+                            <div class="relative">
+                                <input type="password" id="master-password-input" 
+                                       class="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                       placeholder="Entrez votre mot de passe maître" required>
+                                <button type="button" id="toggle-master-password" class="absolute right-3 top-3 text-gray-400 hover:text-gray-600">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div id="confirm-password-container" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-2">Confirmer le mot de passe</label>
+                                <div class="relative">
+                                    <input type="password" id="confirm-password-input" 
+                                           class="w-full px-4 py-3 pr-12 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                                           placeholder="Confirmez votre mot de passe">
+                                    <button type="button" id="toggle-confirm-password" class="absolute right-3 top-3 text-gray-400 hover:text-gray-600">
+                                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Password Requirements -->
+                            <div id="password-requirements" class="bg-gray-50 rounded-lg p-4">
+                                <h4 class="text-sm font-medium text-gray-700 mb-3">Exigences du mot de passe :</h4>
+                                <div class="space-y-2">
+                                    <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="length">
+                                        <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                            <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </div>
+                                        <span>Au moins 12 caractères</span>
+                                    </div>
+                                    <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="uppercase">
+                                        <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                            <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </div>
+                                        <span>Une lettre majuscule</span>
+                                    </div>
+                                    <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="lowercase">
+                                        <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                            <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </div>
+                                        <span>Une lettre minuscule</span>
+                                    </div>
+                                    <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="number">
+                                        <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                            <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </div>
+                                        <span>Un chiffre</span>
+                                    </div>
+                                    <div class="password-requirement flex items-center space-x-2 text-sm" data-requirement="special">
+                                        <div class="w-4 h-4 rounded-full border-2 border-gray-300 flex items-center justify-center">
+                                            <svg class="w-3 h-3 text-white hidden" fill="currentColor" viewBox="0 0 20 20">
+                                                <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                                            </svg>
+                                        </div>
+                                        <span>Un caractère spécial (!@#$%^&*)</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="flex space-x-3 pt-4">
+                            <button type="submit" id="master-password-submit" 
+                                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                                Continuer
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Step 2: 2FA Setup -->
+                <div id="step-2fa-setup" class="auth-step">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                            </svg>
+                        </div>
+                        <h2 class="text-2xl font-semibold text-gray-800 mb-2">Configuration 2FA</h2>
+                        <p class="text-gray-600">Scannez ce QR code avec votre application d'authentification</p>
+                    </div>
+
+                    <div class="space-y-6">
+                        <div class="text-center">
+                            <div class="qr-container mx-auto mb-4">
+                                <div id="qr-code" class="w-48 h-48 bg-gray-100 rounded-lg flex items-center justify-center">
+                                    <span class="text-gray-500">QR Code</span>
+                                </div>
+                            </div>
+                            <p class="text-sm text-gray-600 mb-2">Clé secrète :</p>
+                            <div id="totp-secret" class="backup-code text-sm text-center bg-blue-50 border-blue-200"></div>
+                        </div>
+
+                        <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                            <div class="flex items-start space-x-2">
+                                <svg class="w-5 h-5 text-yellow-600 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                                </svg>
+                                <div>
+                                    <h4 class="font-medium text-yellow-800">Important</h4>
+                                    <p class="text-sm text-yellow-700">Sauvegardez votre clé secrète dans un endroit sûr. Elle vous permettra de récupérer l'accès si vous perdez votre appareil.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Entrez le code de vérification</label>
+                            <div class="flex justify-center space-x-2">
+                                <input type="text" maxlength="1" class="totp-input" data-index="0">
+                                <input type="text" maxlength="1" class="totp-input" data-index="1">
+                                <input type="text" maxlength="1" class="totp-input" data-index="2">
+                                <input type="text" maxlength="1" class="totp-input" data-index="3">
+                                <input type="text" maxlength="1" class="totp-input" data-index="4">
+                                <input type="text" maxlength="1" class="totp-input" data-index="5">
+                            </div>
+                        </div>
+
+                        <div class="flex space-x-3">
+                            <button type="button" id="verify-2fa" 
+                                    class="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-medium transition-all duration-200 disabled:opacity-50">
+                                Vérifier et continuer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Backup Codes -->
+                <div id="step-backup-codes" class="auth-step">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <h2 class="text-2xl font-semibold text-gray-800 mb-2">Codes de récupération</h2>
+                        <p class="text-gray-600">Gardez ces codes dans un endroit sûr. Ils vous permettront de vous connecter si vous perdez l'accès à votre application 2FA.</p>
+                    </div>
+
+                    <div class="space-y-6">
+                        <div class="bg-red-50 border border-red-200 rounded-lg p-4">
+                            <div class="flex items-start space-x-2">
+                                <svg class="w-5 h-5 text-red-600 mt-0.5" fill="currentColor" viewBox="0 0 20 20">
+                                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                                </svg>
+                                <div>
+                                    <h4 class="font-medium text-red-800">Attention</h4>
+                                    <p class="text-sm text-red-700">Ces codes ne seront plus affichés après cette étape. Notez-les immédiatement.</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="backup-codes-list" class="grid grid-cols-1 gap-3">
+                            <!-- Backup codes will be generated here -->
+                        </div>
+
+                        <div class="flex items-center justify-center space-x-4">
+                            <button type="button" id="download-codes" 
+                                    class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200">
+                                Télécharger les codes
+                            </button>
+                            <button type="button" id="copy-codes" 
+                                    class="bg-gray-600 hover:bg-gray-700 text-white px-4 py-2 rounded-lg font-medium transition-all duration-200">
+                                Copier les codes
+                            </button>
+                        </div>
+
+                        <div class="flex space-x-3 pt-4">
+                            <button type="button" id="complete-setup" 
+                                    class="flex-1 bg-green-600 hover:bg-green-700 text-white py-3 rounded-lg font-medium transition-all duration-200">
+                                J'ai sauvegardé mes codes
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 4: Login with 2FA -->
+                <div id="step-login-2fa" class="auth-step">
+                    <div class="text-center mb-6">
+                        <div class="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 18h.01M8 21h8a2 2 0 002-2V5a2 2 0 00-2-2H8a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+                            </svg>
+                        </div>
+                        <h2 class="text-2xl font-semibold text-gray-800 mb-2">Double authentification</h2>
+                        <p class="text-gray-600">Entrez le code de votre application d'authentification</p>
+                    </div>
+
+                    <div class="space-y-6">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-2">Code de vérification</label>
+                            <div class="flex justify-center space-x-2">
+                                <input type="text" maxlength="1" class="totp-input" data-index="0">
+                                <input type="text" maxlength="1" class="totp-input" data-index="1">
+                                <input type="text" maxlength="1" class="totp-input" data-index="2">
+                                <input type="text" maxlength="1" class="totp-input" data-index="3">
+                                <input type="text" maxlength="1" class="totp-input" data-index="4">
+                                <input type="text" maxlength="1" class="totp-input" data-index="5">
+                            </div>
+                        </div>
+
+                        <div class="text-center">
+                            <button type="button" id="use-backup-code" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                Utiliser un code de récupération
+                            </button>
+                        </div>
+
+                        <div class="flex space-x-3">
+                            <button type="button" id="verify-login-2fa" 
+                                    class="flex-1 bg-blue-600 hover:bg-blue-700 text-white py-3 rounded-lg font-medium transition-all duration-200 disabled:opacity-50">
+                                Vérifier
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Progress Indicator -->
+                <div class="mt-8">
+                    <div class="flex items-center justify-center space-x-2">
+                        <div class="w-3 h-3 rounded-full bg-blue-600 step-indicator active" data-step="1"></div>
+                        <div class="w-8 h-0.5 bg-gray-300 step-connector"></div>
+                        <div class="w-3 h-3 rounded-full bg-gray-300 step-indicator" data-step="2"></div>
+                        <div class="w-8 h-0.5 bg-gray-300 step-connector"></div>
+                        <div class="w-3 h-3 rounded-full bg-gray-300 step-indicator" data-step="3"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 hidden">
+        <div class="bg-white rounded-xl p-6 text-center">
+            <div class="animate-spin w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+            <p class="text-gray-600">Vérification en cours...</p>
+        </div>
+    </div>
+
+    <!-- Error Toast -->
+    <div id="error-toast" class="fixed top-4 right-4 bg-red-600 text-white px-6 py-3 rounded-lg shadow-lg transform translate-x-full transition-transform duration-300 z-50">
+        <div class="flex items-center space-x-2">
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7 4a1 1 0 11-2 0 1 1 0 012 0zm-1-9a1 1 0 00-1 1v4a1 1 0 102 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+            </svg>
+            <span id="error-message">Erreur</span>
+        </div>
+    </div>
+
+    <script src="auth.js"></script>
+    <script src="auth-ui.js"></script>
+</body>
+</html>
