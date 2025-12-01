@@ -89,7 +89,7 @@ class AuthUI {
         });
 
         document.getElementById('complete-setup').addEventListener('click', () => {
-            this.completeSetup();
+            this.nextStep();
         });
 
         // Login 2FA verification
@@ -142,7 +142,8 @@ class AuthUI {
             this.showLoading();
             
             try {
-                const isValid = await this.auth.verifyPassword(password, this.masterPasswordHash);
+                const storedHash = localStorage.getItem('securepass_master_hash');
+                const isValid = await this.auth.verifyPassword(password, storedHash);
                 
                 if (isValid) {
                     // Check if account is locked out
@@ -162,7 +163,7 @@ class AuthUI {
                 } else {
                     this.hideLoading();
                     const attempts = this.auth.recordFailedAttempt();
-                    const remaining = this.maxAttempts - attempts;
+                    const remaining = this.auth.maxAttempts - attempts;
                     
                     if (remaining > 0) {
                         this.showError(`Mot de passe incorrect. ${remaining} tentatives restantes.`);
@@ -258,7 +259,9 @@ class AuthUI {
             this.showStep(3);
             this.updateProgressIndicator(3);
         } else if (this.currentStep === 3) {
-            this.completeSetup();
+            // Mark setup as complete
+            localStorage.setItem('securepass_auth_setup', 'true');
+            this.redirectToMainApp();
         } else if (this.currentStep === 4) {
             this.redirectToMainApp();
         }
@@ -451,18 +454,12 @@ Ne les partagez avec personne.
         }
     }
 
-    completeSetup() {
-        // Mark setup as complete
-        localStorage.setItem('securepass_auth_setup', 'true');
-        
-        // Redirect to main app
-        this.redirectToMainApp();
-    }
 
     redirectToMainApp() {
-        // Add session indicator
+        // Ensure authentication is properly set up
+        localStorage.setItem('securepass_auth_setup', 'true');
         localStorage.setItem('securepass_authenticated', 'true');
-        
+
         // Redirect to main application
         window.location.href = 'index.html';
     }
